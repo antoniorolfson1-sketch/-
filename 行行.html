@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>酒店管理考核系统 Pro Max</title>
+    <style>
+        :root {
+            --primary: #007AFF; --bg: #F2F2F7; --card: #FFFFFF;
+            --text-main: #000000; --text-sub: #8E8E93;
+            --red: #FF3B30; --green: #34C759; --orange: #FF9500;
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Helvetica, Arial, sans-serif;
+            background-color: var(--bg); margin: 0; padding: 0; color: var(--text-main);
+            -webkit-tap-highlight-color: transparent; height: 100vh; overflow: hidden;
+        }
+        
+        /* 页面容器 */
+        .page {
+            display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            overflow-y: auto; padding: 20px; padding-bottom: calc(100px + var(--safe-bottom));
+            background: var(--bg); animation: fadeIn 0.3s ease;
+        }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* 卡片与通用UI */
+        .card { background: var(--card); border-radius: 16px; padding: 24px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); }
+        
+        .btn {
+            background: var(--primary); color: white; border: none; padding: 14px;
+            border-radius: 12px; font-size: 16px; font-weight: 600; width: 100%;
+            margin-top: 10px; cursor: pointer; transition: opacity 0.2s;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .btn:active { opacity: 0.8; }
+        .btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
+        .btn-danger { background: rgba(255, 59, 48, 0.1); color: var(--red); }
+        .btn-warning { background: rgba(255, 149, 0, 0.1); color: var(--orange); } /* 新增 */
+        
+        .input {
+            width: 100%; padding: 14px; border: 1px solid #E5E5EA; border-radius: 12px;
+            font-size: 16px; box-sizing: border-box; background: #fff; margin-bottom: 15px;
+            -webkit-appearance: none;
+        }
+
+        /* 登录页 */
+        .login-container { height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .code-input-box { text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: bold; }
+
+        /* 首页章节 */
+        .chapter-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 18px; background: white; margin-bottom: 12px; border-radius: 14px; cursor: pointer;
+        }
+        .chapter-item:active { background: #f0f0f0; }
+        .ch-idx {
+            width: 40px; height: 40px; background: rgba(0,122,255,0.1); color: var(--primary);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: bold; margin-right: 15px; flex-shrink: 0;
+        }
+
+        /* 答题页 */
+        .option {
+            background: #F9F9F9; padding: 16px; border-radius: 12px; margin-bottom: 12px;
+            border: 2px solid transparent; transition: all 0.2s; position: relative; cursor: pointer;
+        }
+        /* 选中/正确/错误样式 */
+        .option.correct { background: #E8F5E9; border-color: var(--green); color: #14532D; }
+        .option.correct::after { content: "✓"; position: absolute; right: 20px; font-weight: bold; }
+        .option.wrong { background: #FFEBEE; border-color: var(--red); color: #7F1D1D; }
+        .option.wrong::after { content: "✕"; position: absolute; right: 20px; font-weight: bold; }
+        /* 回顾模式下的正确答案标记 */
+        .option.should-be { border-color: var(--green); background: #f0fff4; } 
+
+        .analysis-box {
+            display:none; margin-top:20px; background:#f2f7ff; padding:15px;
+            border-radius:12px; color:#004488; font-size:14px; line-height:1.5;
+            border-left: 4px solid var(--primary);
+        }
+
+        /* 底部操作栏 */
+        .bottom-bar {
+            position: fixed; bottom: 0; left: 0; right: 0; background: rgba(255,255,255,0.95);
+            padding: 12px 15px; border-top: 1px solid rgba(0,0,0,0.1); 
+            display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 10px; /* 布局调整 */
+            z-index: 100; padding-bottom: calc(12px + var(--safe-bottom));
+        }
+
+        /* 答题卡浮层 */
+        .sheet-modal {
+            display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+            background:rgba(0,0,0,0.5); z-index:900; flex-direction:column; justify-content:flex-end;
+        }
+        .sheet-content {
+            background: white; border-radius: 20px 20px 0 0; padding: 20px;
+            max-height: 70vh; overflow-y: auto; animation: slideUp 0.3s;
+        }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        
+        .sheet-grid {
+            display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; margin-top: 20px;
+        }
+        .sheet-item {
+            aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+            border-radius: 50%; background: #F2F2F7; font-weight: bold; font-size: 14px; color: #666; cursor: pointer;
+        }
+        .sheet-item.done-right { background: var(--green); color: white; }
+        .sheet-item.done-wrong { background: var(--red); color: white; }
+        .sheet-item.current { border: 2px solid var(--primary); }
+
+        /* 模态框通用 */
+        .modal-mask {
+            display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+            background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;
+            backdrop-filter: blur(5px);
+        }
+        .modal-content {
+            background: white; width: 85%; max-width: 320px; border-radius: 20px;
+            padding: 30px 20px; text-align: center; animation: popIn 0.3s;
+        }
+        @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        /* 评分样式 */
+        .score-num { font-size: 60px; font-weight: 800; color: var(--primary); line-height: 1; margin-bottom: 10px; }
+        .score-comment { font-size: 18px; font-weight: bold; margin-bottom: 20px; color: #333; }
+        
+        /* 标记 */
+        .review-badge {
+            background: var(--red); color: white; padding: 4px 12px; border-radius: 100px;
+            font-size: 12px; font-weight: bold; display: inline-block; margin-bottom: 10px;
+        }
+        .readonly-badge {
+            background: var(--orange); color: white; padding: 4px 12px; border-radius: 100px;
+            font-size: 12px; font-weight: bold; display: inline-block; margin-bottom: 10px;
+        }
+        
+        /* 后台Tab */
+        .tab-group { display: flex; background: #E5E5EA; padding: 4px; border-radius: 12px; margin-bottom: 20px; }
+        .tab { flex: 1; padding: 10px; text-align: center; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--text-sub); cursor: pointer; }
+        .tab.active { background: white; color: black; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .code-tag { display: inline-block; background: #E5E5EA; padding: 5px 10px; border-radius: 6px; margin: 5px; font-family: monospace; }
+        .delete-x { color: var(--red); margin-left: 8px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="loginPage" class="page active">
+    <div class="login-container">
+        <div class="card" style="width: 80%; max-width: 320px; text-align: center;">
+            <div style="font-size: 40px; margin-bottom: 10px;">🏨</div>
+            <h2 style="margin: 10px 0 5px;">考核系统 Pro</h2>
+            <p style="color:var(--text-sub); font-size: 13px; margin-bottom: 25px;">请输入5位邀请码或管理员密码</p>
+            <input type="tel" id="entryCode" class="input code-input-box" maxlength="5" placeholder="• • • • •">
+            <button class="btn" onclick="handleEntry()">进入系统</button>
+            <p id="loginMsg" style="color:var(--red); font-size:12px; margin-top:15px; min-height:18px;"></p>
+        </div>
+    </div>
+</div>
+
+<div id="homePage" class="page">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h1 style="margin:0; font-size: 24px;">章节列表</h1>
+        <div onclick="showAdminAuth()" style="font-size: 24px; padding: 10px; cursor: pointer;">⚙️</div>
+    </div>
+
+    <div class="card" style="display: flex; justify-content: space-around; text-align: center;">
+        <div>
+            <div style="font-size: 24px; font-weight: 800; color: var(--primary);" id="totalProgress">0%</div>
+            <div style="font-size: 12px; color: var(--text-sub);">总进度</div>
+        </div>
+        <div>
+            <div style="font-size: 24px; font-weight: 800; color: var(--green);" id="lastScore">--</div>
+            <div style="font-size: 12px; color: var(--text-sub);">上次得分</div>
+        </div>
+    </div>
+
+    <div id="chapterList"></div>
+    <div style="text-align: center; margin-top: 40px;">
+        <button class="btn btn-outline" style="width: auto; padding: 8px 20px; font-size: 14px;" onclick="logout()">退出登录</button>
+    </div>
+</div>
+
+<div id="quizPage" class="page">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <span onclick="confirmExit()" style="font-weight:600; font-size: 16px; color: var(--primary);">✕ 退出</span>
+        <div style="display:flex; align-items:center; gap:10px;">
+            <span id="progressText" style="font-size:14px; color:var(--text-sub);">1/50</span>
+            <span onclick="toggleSheet()" style="font-size:20px; cursor:pointer;">🧩</span>
+        </div>
+    </div>
+
+    <div style="text-align: center;" id="reviewHeader"></div>
+
+    <div id="quizCard" class="card" style="min-height: 400px; display:flex; flex-direction: column; justify-content: center;">
+        </div>
+
+    <div class="bottom-bar">
+        <button class="btn btn-warning" id="peekBtn" onclick="peekAnswer()" style="font-size:13px;">👀 偷看答案</button>
+        <button class="btn btn-outline" onclick="prevQ()">上一题</button>
+        <button class="btn" onclick="nextQ()">下一题</button>
+    </div>
+</div>
+
+<div id="answerSheet" class="sheet-modal" onclick="if(event.target===this) toggleSheet()">
+    <div class="sheet-content">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin:0;">答题卡</h3>
+            <span onclick="toggleSheet()" style="font-size:24px; color:#999;">×</span>
+        </div>
+        <div style="font-size:12px; color:#999; margin-top:5px;">
+            <span style="color:var(--green)">●</span> 正确
+            <span style="color:var(--red); margin-left:10px;">●</span> 错误/偷看
+            <span style="color:#ccc; margin-left:10px;">●</span> 未答
+        </div>
+        <div id="sheetGrid" class="sheet-grid"></div>
+        <button class="btn" style="margin-top:30px;" onclick="finishQuizConfirm()">交卷查看成绩</button>
+    </div>
+</div>
+
+<div id="adminPage" class="page">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h2 style="margin:0;">⚙️ 后台管理</h2>
+        <button onclick="goBackHome()" style="background:none; border:none; color:var(--primary); font-weight:600;">完成</button>
+    </div>
+    
+    <div class="tab-group">
+        <div class="tab active" onclick="switchTab('codes', this)">🔑 邀请码</div>
+        <div class="tab" onclick="switchTab('import', this)">📝 题库</div>
+        <div class="tab" onclick="switchTab('data', this)">📦 数据</div>
+    </div>
+
+    <div id="tab-codes">
+        <div class="card">
+            <h3>生成邀请码</h3>
+            <div style="display: flex; gap: 10px;">
+                <input type="tel" id="newInviteCode" class="input" maxlength="5" placeholder="例: 12345" style="margin-bottom:0; font-weight: bold; text-align: center;">
+                <button class="btn" style="width: 100px; margin-top:0;" onclick="addInviteCode()">添加</button>
+            </div>
+            <p style="color:var(--text-sub); font-size:12px; margin-top:10px;">* 学生输入此码即可进入系统</p>
+        </div>
+        <div class="card">
+            <h3>有效邀请码</h3>
+            <div id="codeList" style="min-height: 50px;"></div>
+        </div>
+    </div>
+
+    <div id="tab-import" style="display:none;">
+        <div class="card">
+            <h3>批量导入题目</h3>
+            <select id="importChSelect" class="input" style="font-weight:bold;"></select>
+            <textarea id="importArea" class="input" style="height:200px; font-family: monospace;" placeholder="格式：&#10;1. 题目...&#10;A. 选项A&#10;B. 选项B&#10;答案：A&#10;解析：..."></textarea>
+            <button class="btn" onclick="parseAndSave()">智能识别并保存</button>
+        </div>
+    </div>
+
+    <div id="tab-data" style="display:none;">
+        <div class="card">
+            <h3>系统数据备份</h3>
+            <textarea id="dataExportArea" class="input" style="height:80px;" readonly onclick="this.select()"></textarea>
+            <button class="btn" onclick="exportData()">导出全站数据</button>
+            <hr style="margin:20px 0; border:0; border-top:1px dashed #ddd;">
+            <textarea id="dataImportArea" class="input" style="height:80px;" placeholder="粘贴数据代码..."></textarea>
+            <button class="btn btn-outline" onclick="importData()">导入数据</button>
+            <button class="btn btn-danger" onclick="clearAllData()" style="margin-top:20px;">清空所有数据</button>
+        </div>
+    </div>
+</div>
+
+<div id="adminAuthModal" class="modal-mask">
+    <div class="modal-content">
+        <h3>管理员验证</h3>
+        <p style="color:#888; margin-bottom:20px;">请输入管理密码进入后台</p>
+        <input type="tel" id="adminAuthInput" class="input" style="text-align:center; letter-spacing:5px;" maxlength="4">
+        <button class="btn" onclick="verifyAdminAuth()">确认</button>
+        <button class="btn btn-outline" onclick="closeAdminAuth()">取消</button>
+    </div>
+</div>
+
+<div id="resultModal" class="modal-mask">
+    <div class="modal-content">
+        <div id="resultIcon" style="font-size:50px;">🎉</div>
+        <h3 style="margin:10px 0 5px;">本章成绩</h3>
+        <div class="score-num" id="resScore">0</div>
+        <div class="score-comment" id="resComment">评价加载中...</div>
+        
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">
+            <button class="btn" id="reviewBtn" onclick="startReviewMode()">📖 重做错题</button>
+            <button class="btn btn-outline" onclick="startReadOnlyMode()">👀 回顾全卷</button>
+            <button class="btn btn-outline" onclick="closeResult()">返回首页</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- 全局配置 ---
+const ADMIN_PWD = "0922"; 
+const CHAPTERS = [
+    "第一章 酒店概述", "第二章 酒店总经理", "第三章 酒店人力资源管理",
+    "第四章 前厅运营与管理", "第五章 客房运营与管理", "第六章 餐饮运营与管理",
+    "第七章 酒店工程管理", "第八章 酒店安全管理", "第九章 酒店宾客关系管理",
+    "第十章 酒店市场营销", "第十一章 酒店经营管理的发展趋势"
+];
+
+// 本地存储 Keys
+const KEY_DB = 'hq_db';
+const KEY_CODES = 'hq_codes';
+const KEY_STATS = 'hq_stats';
+
+// 运行时状态
+let db = JSON.parse(localStorage.getItem(KEY_DB)) || {};
+let inviteCodes = JSON.parse(localStorage.getItem(KEY_CODES)) || [];
+let userStats = JSON.parse(localStorage.getItem(KEY_STATS)) || {};
+
+// 答题状态
+let currChId = 1;
+let currQList = []; 
+let currIdx = 0;
+let currentSessionAnswers = {}; // 本次答题记录 {idx: userOption}
+let currentMistakes = []; // 错题列表
+let quizMode = 'normal'; // 'normal', 'mistake_review', 'readonly'
+
+// --- 初始化 ---
+function init() {
+    renderCodeList();
+    renderChapterList();
+    initAdminSelect();
+    if (sessionStorage.getItem('hq_logged_in')) {
+        showPage('homePage');
+        updateHomeStats();
+    }
+}
+
+// --- 登录 ---
+function handleEntry() {
+    const code = document.getElementById('entryCode').value.trim();
+    if (code === ADMIN_PWD || inviteCodes.includes(code)) {
+        sessionStorage.setItem('hq_logged_in', 'true');
+        showPage('homePage');
+        updateHomeStats();
+    } else {
+        document.getElementById('loginMsg').innerText = "❌ 邀请码错误";
+        setTimeout(() => document.getElementById('loginMsg').innerText = "", 2000);
+    }
+}
+function logout() { sessionStorage.removeItem('hq_logged_in'); location.reload(); }
+
+// --- 首页 ---
+function renderChapterList() {
+    const list = document.getElementById('chapterList');
+    list.innerHTML = '';
+    CHAPTERS.forEach((title, idx) => {
+        const cid = idx + 1;
+        const qCount = (db[cid] || []).length;
+        const done = (userStats[cid] || []).length;
+        list.innerHTML += `
+        <div class="chapter-item" onclick="startQuiz(${cid})">
+            <div style="display:flex; align-items:center;">
+                <div class="ch-idx">${cid}</div>
+                <div>
+                    <div style="font-weight:600; margin-bottom:5px;">${title}</div>
+                    <div style="font-size:12px; color:#999;">共 ${qCount} 题</div>
+                </div>
+            </div>
+            <div style="color:#ccc;">›</div>
+        </div>`;
+    });
+}
+function updateHomeStats() {
+    let totalQ = 0, totalDone = 0;
+    Object.keys(db).forEach(cid => totalQ += db[cid].length);
+    Object.values(userStats).forEach(arr => totalDone += arr.length);
+    const pct = totalQ===0 ? 0 : Math.round((totalDone/totalQ)*100);
+    document.getElementById('totalProgress').innerText = pct + '%';
+}
+
+// --- 答题逻辑 ---
+function startQuiz(cid) {
+    currChId = cid;
+    currQList = db[cid] || [];
+    if (currQList.length === 0) return alert("暂无题目");
+    
+    quizMode = 'normal';
+    currentSessionAnswers = {};
+    currentMistakes = [];
+    currIdx = 0;
+    
+    document.getElementById('reviewHeader').innerHTML = "";
+    document.getElementById('peekBtn').style.display = "flex"; // 显示偷看按钮
+    showPage('quizPage');
+    renderQuestion();
+}
+
+function renderQuestion() {
+    const q = currQList[currIdx];
+    document.getElementById('progressText').innerText = `${currIdx + 1}/${currQList.length}`;
+    
+    let html = `<div style="font-size:18px; font-weight:bold; margin-bottom:20px; line-height:1.5;">${q.title}</div>`;
+    
+    q.opts.forEach((opt, i) => {
+        html += `<div class="option" id="opt-${i}" onclick="checkAnswer(${i})">
+            <span style="font-weight:bold; margin-right:10px;">${String.fromCharCode(65+i)}.</span>${opt}
+        </div>`;
+    });
+    
+    html += `<div id="analysisBox" class="analysis-box">
+        <strong>💡 解析：</strong><br>${q.desc || '暂无解析'}
+    </div>`;
+    
+    document.getElementById('quizCard').innerHTML = html;
+
+    // 状态恢复 (如果有记录)
+    const savedAns = currentSessionAnswers[currIdx];
+    if (savedAns !== undefined) {
+        showAnswerState(savedAns);
+    }
+
+    // 只读回顾模式的特殊处理
+    if (quizMode === 'readonly') {
+        const correctIdx = q.ans;
+        // 高亮正确答案
+        document.getElementById(`opt-${correctIdx}`).classList.add('should-be');
+        document.getElementById('analysisBox').style.display = 'block';
+        document.getElementById('peekBtn').style.display = 'none';
+    }
+}
+
+function checkAnswer(selectIdx) {
+    // 锁定规则：如果已答过、或处于只读模式，禁止点击
+    if (currentSessionAnswers[currIdx] !== undefined || quizMode === 'readonly') return;
+    
+    currentSessionAnswers[currIdx] = selectIdx;
+    showAnswerState(selectIdx);
+    
+    // 实时记录统计 (仅Normal模式且答对)
+    const q = currQList[currIdx];
+    if (selectIdx === q.ans && quizMode === 'normal') {
+        saveUserStat(currChId, currIdx);
+    }
+}
+
+function showAnswerState(selectIdx) {
+    const q = currQList[currIdx];
+    const correctIdx = q.ans;
+    const opts = document.querySelectorAll('.option');
+    
+    document.getElementById('analysisBox').style.display = 'block';
+    
+    if (selectIdx === -1) { // 偷看答案/放弃
+        opts[correctIdx].classList.add('correct');
+        // 偷看视为错误
+    } else if (selectIdx === correctIdx) {
+        opts[selectIdx].classList.add('correct');
+    } else {
+        opts[selectIdx].classList.add('wrong');
+        opts[correctIdx].classList.add('correct');
+    }
+}
+
+function peekAnswer() {
+    if (currentSessionAnswers[currIdx] !== undefined || quizMode === 'readonly') return;
+    if (confirm('偷看答案将计为0分，确定吗？')) {
+        currentSessionAnswers[currIdx] = -1; // -1 代表偷看/放弃
+        showAnswerState(-1);
+    }
+}
+
+function prevQ() { if (currIdx > 0) { currIdx--; renderQuestion(); } }
+
+function nextQ() {
+    // 如果当前题未做，视为“暂时跳过”，不计分也不锁定，直接下一题
+    // 但如果在最后一题点击Next，则提示交卷
+    if (currIdx < currQList.length - 1) {
+        currIdx++;
+        renderQuestion();
+    } else {
+        toggleSheet(); // 最后一题打开答题卡
+    }
+}
+
+// --- 答题卡与结算 ---
+function toggleSheet() {
+    const sheet = document.getElementById('answerSheet');
+    if (sheet.style.display === 'flex') {
+        sheet.style.display = 'none';
+    } else {
+        renderSheetGrid();
+        sheet.style.display = 'flex';
+    }
+}
+
+function renderSheetGrid() {
+    const grid = document.getElementById('sheetGrid');
+    let html = '';
+    currQList.forEach((_, idx) => {
+        const ans = currentSessionAnswers[idx];
+        let cls = 'sheet-item';
+        if (idx === currIdx) cls += ' current';
+        
+        // 状态判定
+        if (ans !== undefined) {
+            const isRight = (ans === currQList[idx].ans);
+            cls += isRight ? ' done-right' : ' done-wrong';
+        }
+        
+        html += `<div class="${cls}" onclick="jumpTo(${idx})">${idx+1}</div>`;
+    });
+    grid.innerHTML = html;
+}
+
+function jumpTo(idx) {
+    currIdx = idx;
+    renderQuestion();
+    document.getElementById('answerSheet').style.display = 'none';
+}
+
+function finishQuizConfirm() {
+    // 计算未答题
+    const total = currQList.length;
+    const answeredCnt = Object.keys(currentSessionAnswers).length;
+    if (answeredCnt < total) {
+        if (!confirm(`还有 ${total - answeredCnt} 道题未做（未做按0分计），确定交卷吗？`)) return;
+    }
+    document.getElementById('answerSheet').style.display = 'none';
+    finishQuiz();
+}
+
+function finishQuiz() {
+    let wrongCount = 0;
+    
+    if (quizMode === 'mistake_review') {
+        alert("错题复习完成！");
+        goBackHome();
+        return;
+    }
+
+    // 只有在交卷时，才统计真正的错题（包括未答的）
+    currentMistakes = [];
+    currQList.forEach((q, idx) => {
+        const userAns = currentSessionAnswers[idx];
+        if (userAns !== q.ans) { // 没答(undefined) 或 答错 或 偷看(-1)
+            currentMistakes.push(q);
+        }
+    });
+
+    wrongCount = currentMistakes.length;
+    const total = currQList.length;
+    const correct = total - wrongCount;
+    const score = Math.round((correct / total) * 100);
+    
+    // UI
+    document.getElementById('resScore').innerText = score;
+    let comment = "";
+    if (score === 100) comment = "你不上广财谁上！";
+    else if (score >= 80) comment = "你是天才吧！";
+    else if (score >= 60) comment = "努力努力再努力！";
+    else comment = "要继续加油啦！";
+    
+    document.getElementById('resComment').innerText = comment;
+    document.getElementById('resComment').style.color = score >= 60 ? "#333" : "#FF3B30";
+    
+    document.getElementById('reviewBtn').style.display = wrongCount > 0 ? "block" : "none";
+    document.getElementById('reviewBtn').innerText = `📖 重做 ${wrongCount} 道错题`;
+    
+    document.getElementById('resultModal').style.display = "flex";
+    document.getElementById('lastScore').innerText = score;
+}
+
+// --- 模式切换 ---
+function startReviewMode() {
+    if (currentMistakes.length === 0) return;
+    quizMode = 'mistake_review';
+    currQList = currentMistakes;
+    currIdx = 0;
+    currentSessionAnswers = {}; // 重置答案状态
+    
+    document.getElementById('resultModal').style.display = "none";
+    document.getElementById('reviewHeader').innerHTML = `<span class="review-badge">错题集模式</span>`;
+    document.getElementById('peekBtn').style.display = "flex"; 
+    renderQuestion();
+}
+
+function startReadOnlyMode() {
+    quizMode = 'readonly';
+    // currQList 保持不变
+    currIdx = 0;
+    document.getElementById('resultModal').style.display = "none";
+    document.getElementById('reviewHeader').innerHTML = `<span class="readonly-badge">试卷回顾模式</span>`;
+    document.getElementById('peekBtn').style.display = "none"; // 隐藏偷看按钮
+    renderQuestion();
+}
+
+// --- 常用函数 ---
+function saveUserStat(cid, qIdx) {
+    if (!userStats[cid]) userStats[cid] = [];
+    if (!userStats[cid].includes(qIdx)) {
+        userStats[cid].push(qIdx);
+        localStorage.setItem(KEY_STATS, JSON.stringify(userStats));
+    }
+}
+function goBackHome() {
+    document.getElementById('quizPage').classList.remove('active');
+    document.getElementById('adminPage').classList.remove('active');
+    document.getElementById('resultModal').style.display = 'none';
+    document.getElementById('homePage').classList.add('active');
+    updateHomeStats();
+}
+function confirmExit() { if(confirm("退出考试？进度将丢失")) goBackHome(); }
+function closeResult() { document.getElementById('resultModal').style.display = 'none'; goBackHome(); }
+
+// --- 管理后台 ---
+function showAdminAuth() { document.getElementById('adminAuthModal').style.display = 'flex'; }
+function closeAdminAuth() { document.getElementById('adminAuthModal').style.display = 'none'; }
+function verifyAdminAuth() {
+    if (document.getElementById('adminAuthInput').value === ADMIN_PWD) {
+        closeAdminAuth(); document.getElementById('adminAuthInput').value = '';
+        showPage('adminPage');
+    } else { alert("密码错误"); }
+}
+
+function switchTab(tab, btn) {
+    ['codes', 'import', 'data'].forEach(t => document.getElementById('tab-'+t).style.display = (t===tab ? 'block' : 'none'));
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+}
+
+function addInviteCode() {
+    const code = document.getElementById('newInviteCode').value.trim();
+    if (code.length!==5) return alert("请输入5位");
+    if (inviteCodes.includes(code)) return alert("已存在");
+    inviteCodes.push(code); localStorage.setItem(KEY_CODES, JSON.stringify(inviteCodes));
+    renderCodeList(); document.getElementById('newInviteCode').value=''; alert("生效！");
+}
+function renderCodeList() {
+    const box = document.getElementById('codeList');
+    if (inviteCodes.length===0) return box.innerHTML='<div style="color:#ccc;text-align:center;padding:10px;">无</div>';
+    let html=''; inviteCodes.forEach(c=>html+=`<div class="code-tag">${c}<span class="delete-x" onclick="delCode('${c}')">×</span></div>`);
+    box.innerHTML=html;
+}
+function delCode(c) { 
+    if(confirm('删除?')) { inviteCodes=inviteCodes.filter(x=>x!==c); localStorage.setItem(KEY_CODES, JSON.stringify(inviteCodes)); renderCodeList(); } 
+}
+
+function initAdminSelect() {
+    const sel = document.getElementById('importChSelect');
+    CHAPTERS.forEach((t, i) => { const o=document.createElement('option'); o.value=i+1; o.innerText=t; sel.add(o); });
+}
+function parseAndSave() {
+    const txt = document.getElementById('importArea').value;
+    const cid = document.getElementById('importChSelect').value;
+    const blocks = txt.split(/\n\s*\d+[\.\s、]/).filter(s=>s.trim());
+    const newQs = [];
+    blocks.forEach(b => {
+        const lines = b.trim().split('\n').map(l=>l.trim()).filter(l=>l);
+        if(lines.length<2) return;
+        const title=lines[0]; let ans=0, desc='', opts=[], isOpts=true;
+        for(let i=1;i<lines.length;i++){
+            const l=lines[i];
+            if(l.match(/^(答案|正确答案)[:：]/)) { isOpts=false; ans=l.split(/[:：]/)[1].trim().toUpperCase().charCodeAt(0)-65; continue; }
+            if(l.match(/^解析[:：]/)) { isOpts=false; desc=l.split(/[:：]/)[1]||l.substring(3); continue; }
+            if(isOpts && l.match(/^[A-D][\.\s、]/i)) opts.push(l.replace(/^[A-D][\.\s、]\s*/i, ''));
+        }
+        if(opts.length>0) newQs.push({title,opts,ans,desc});
+    });
+    if(newQs.length>0) {
+        if(!db[cid]) db[cid]=[]; db[cid]=db[cid].concat(newQs);
+        localStorage.setItem(KEY_DB, JSON.stringify(db)); alert(`成功导入 ${newQs.length} 题`); document.getElementById('importArea').value='';
+    } else { alert("格式无法识别"); }
+}
+function exportData() {
+    document.getElementById('dataExportArea').value = JSON.stringify({db, inviteCodes}); alert("已复制");
+}
+function importData() {
+    try { const d=JSON.parse(document.getElementById('dataImportArea').value);
+        if(d.db) { db=d.db; inviteCodes=d.inviteCodes||[]; localStorage.setItem(KEY_DB,JSON.stringify(db)); localStorage.setItem(KEY_CODES,JSON.stringify(inviteCodes)); alert("成功"); location.reload(); }
+    } catch(e) { alert("数据错误"); }
+}
+function clearAllData() { if(confirm("清空所有？")) { localStorage.clear(); location.reload(); } }
+function showPage(id) { document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); document.getElementById(id).classList.add('active'); }
+
+init();
+</script>
+</body>
+</html>
